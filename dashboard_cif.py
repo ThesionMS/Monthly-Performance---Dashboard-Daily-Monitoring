@@ -434,36 +434,6 @@ with c6:
     fig_tem.update_layout(**make_chart_layout(height=320))
     st.plotly_chart(fig_tem, use_container_width=True, config={"displayModeBar":False})
 
-# ── Row 3: PIC Bar | Monthly Trend ───────────────────────────────────────────
-c7, c8 = st.columns([1, 1.5])
-
-with c7:
-    st.markdown('<div class="sec-hdr">👤 Issue Per PIC</div>', unsafe_allow_html=True)
-    pic_cnt = df["PIC"].value_counts().head(15).reset_index()
-    pic_cnt.columns = ["PIC","Jumlah"]
-    pic_cnt = pic_cnt.sort_values("Jumlah")
-    fig_pic = px.bar(pic_cnt, x="Jumlah", y="PIC", orientation="h",
-                     color_discrete_sequence=["#F4511E"], text="Jumlah")
-    fig_pic.update_traces(textposition="outside", textfont_color="#C8D8EE",
-                          marker_line_width=0)
-    fig_pic.update_layout(**make_chart_layout(height=280))
-    st.plotly_chart(fig_pic, use_container_width=True, config={"displayModeBar":False})
-
-with c8:
-    st.markdown('<div class="sec-hdr">📅 Tren Bulanan per Kategori</div>', unsafe_allow_html=True)
-    if df["Month"].notna().any():
-        mon = df.groupby(["Month","Kategori2"]).size().reset_index(name="Jumlah")
-        mon["Month"] = mon["Month"].astype(int)
-        mon = mon.sort_values("Month")
-        fig_mon = px.line(mon, x="Month", y="Jumlah", color="Kategori2",
-                          markers=True,
-                          color_discrete_sequence=PLOTLY_PALETTE)
-        fig_mon.update_layout(**make_chart_layout(height=280))
-        fig_mon.update_xaxes(dtick=1, tickformat="d")
-        st.plotly_chart(fig_mon, use_container_width=True, config={"displayModeBar":False})
-    else:
-        st.info("Data bulan belum tersedia.")
-
 # ── Data Table ────────────────────────────────────────────────────────────────
 st.markdown('<div class="sec-hdr">📄 Detail Data</div>', unsafe_allow_html=True)
 
@@ -526,23 +496,85 @@ st.dataframe(df_tbl, use_container_width=True, height=420, hide_index=True,
         "_src":                st.column_config.TextColumn("📄 File Sumber",      width="medium"),
     })
 
-# ── Export ─────────────────────────────────────────────────────────────────── 
-ec1, ec2, _ = st.columns([1,1,4])
+# ── Download Buttons ───────────────────────────────────────────────────────────
+st.markdown('<div class="sec-hdr">⬇️ Unduh</div>', unsafe_allow_html=True)
 
 @st.cache_data
-def to_xl(df):
+def to_xl_data(df):
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:
-        df.to_excel(w, index=False, sheet_name="Monitoring")
+        df.to_excel(w, index=False, sheet_name="Data Monitoring")
     return buf.getvalue()
 
-ec1.download_button("📥 Export Excel", data=to_xl(df_tbl),
-    file_name=f"cif_monitoring_{datetime.today().strftime('%Y%m%d')}.xlsx",
+@st.cache_data
+def to_xl_dashboard(df_raw):
+    """Ekspor ringkasan dashboard: KPI + semua rekap chart ke sheet terpisah."""
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        # Sheet 1: Rekap Status
+        status_df = df_raw["Status"].value_counts().reset_index()
+        status_df.columns = ["Status", "Jumlah"]
+        status_df.to_excel(w, index=False, sheet_name="Status Issue")
+
+        # Sheet 2: Tren Harian
+        tren_df = df_raw.groupby("TanggalIssue").size().reset_index(name="Jumlah")
+        tren_df["TanggalIssue"] = tren_df["TanggalIssue"].apply(
+            lambda v: v.strftime("%Y-%m-%d") if pd.notna(v) and hasattr(v,"strftime") else "")
+        tren_df.to_excel(w, index=False, sheet_name="Tren Harian")
+
+        # Sheet 3: Kategori
+        kat_df = df_raw["Kategori2"].value_counts().reset_index()
+        kat_df.columns = ["Kategori", "Jumlah"]
+        kat_df.to_excel(w, index=False, sheet_name="Kategori Issue")
+
+        # Sheet 4: Top 10 Issue
+        iss_df = df_raw[df_raw["Issue2"] != "-"]["Issue2"].value_counts().head(10).reset_index()
+        iss_df.columns = ["Issue", "Jumlah"]
+        iss_df.to_excel(w, index=False, sheet_name="Top 10 Issue")
+
+        # Sheet 5: Top 10 Cabang
+        br_df = df_raw.groupby("BranchCode").size().reset_index(name="Jumlah")
+        br_df["BranchCode"] = br_df["BranchCode"].astype(str)
+        br_df = br_df.sort_values("Jumlah", ascending=False).head(10)
+        br_df.to_excel(w, index=False, sheet_name="Top 10 Cabang")
+
+        # Sheet 6: Temuan
+        tem_df = df_raw["Temuan2"].value_counts().reset_index()
+        tem_df.columns = ["Temuan", "Jumlah"]
+        tem_df.to_excel(w, index=False, sheet_name="Temuan")
+
+        # Sheet 7: KPI Summary
+        kpi_df = pd.DataFrame({
+            "Metrik": ["Total Issue","Total CIF","Total Rekening","Total Cabang"],
+            "Nilai": [
+                len(df_raw),
+                df_raw["CIFNumber"].nunique(),
+                df_raw["AccountNo"].nunique(),
+                df_raw["BranchName"].nunique(),
+            ]
+        })
+        kpi_df.to_excel(w, index=False, sheet_name="KPI Summary")
+    return buf.getvalue()
+
+dl1, dl2, _ = st.columns([1.4, 1.4, 3])
+
+dl1.download_button(
+    label="📊 Unduh Dashboard (Ringkasan)",
+    data=to_xl_dashboard(df),
+    file_name=f"dashboard_cif_{datetime.today().strftime('%Y%m%d')}.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    use_container_width=True)
-ec2.download_button("📥 Export CSV", data=df_tbl.to_csv(index=False).encode("utf-8-sig"),
-    file_name=f"cif_monitoring_{datetime.today().strftime('%Y%m%d')}.csv",
-    mime="text/csv", use_container_width=True)
+    use_container_width=True,
+    help="Unduh rekap chart dashboard: KPI, Status, Tren, Kategori, Cabang, Temuan — tanpa detail baris"
+)
+
+dl2.download_button(
+    label="📋 Unduh Tabel Data",
+    data=to_xl_data(df_tbl),
+    file_name=f"tabel_monitoring_{datetime.today().strftime('%Y%m%d')}.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    use_container_width=True,
+    help="Unduh seluruh baris data yang tampil di tabel (termasuk kolom tambahan)"
+)
 
 st.markdown("---")
 st.caption(f"Dashboard CIF Issue · {datetime.now().strftime('%d %b %Y %H:%M')} · "
