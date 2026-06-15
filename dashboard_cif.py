@@ -60,8 +60,10 @@ html, body, [data-testid="stAppViewContainer"] {
 .kpi-grid { display: flex; gap: 0.7rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .kpi-card {
     background: linear-gradient(135deg, #1057C8, #1565C0);
-    border-radius: 12px; padding: 1rem 1.2rem; flex: 1; min-width: 110px;
+    border-radius: 12px; padding: 1rem 1rem; flex: 1; min-width: 110px;
     box-shadow: 0 2px 12px rgba(16,87,200,0.3); position: relative; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
 }
 .kpi-card::after {
     content: ''; position: absolute; right: -10px; bottom: -10px;
@@ -71,7 +73,7 @@ html, body, [data-testid="stAppViewContainer"] {
 .kpi-card .kv  { font-size: 2rem; font-weight: 800; color: #FF9800; line-height: 1; }
 .kpi-card .kl  { font-size: 0.65rem; color: #A8D0FF; text-transform: uppercase;
                  letter-spacing: 0.1em; margin-top: 0.25rem; }
-.kpi-card .ki  { font-size: 1.1rem; margin-top: 0.4rem; }
+.kpi-card .ki  { font-size: 1.5rem; margin-top: 0.5rem; line-height: 1; }
 
 /* Section headers */
 .sec-hdr {
@@ -265,8 +267,7 @@ if not st.session_state.files:
     st.markdown("""
     <div class="dash-header">
       <span class="icon">🏛️</span>
-      <div><h1>Dashboard Daily Monitoring CIF Issue</h1>
-      <p>Branch QA · Upload file Excel harian di sidebar untuk memulai</p></div>
+      <div><h1>Dashboard Daily Monitoring CIF Issue</h1></div>
     </div>""", unsafe_allow_html=True)
     st.info("👈 Upload file Excel di sidebar untuk menampilkan dashboard.")
     st.stop()
@@ -320,8 +321,7 @@ if d_from and d_to:
 st.markdown("""
 <div class="dash-header">
   <span class="icon">🏛️</span>
-  <div><h1>Dashboard Daily Monitoring CIF Issue</h1>
-  <p>Branch QA · Analisis komprehensif isu CIF harian</p></div>
+  <div><h1>Dashboard Daily Monitoring CIF Issue</h1></div>
 </div>""", unsafe_allow_html=True)
 
 # ── KPI Row ───────────────────────────────────────────────────────────────────
@@ -413,16 +413,21 @@ with c4:
 
 with c5:
     st.markdown('<div class="sec-hdr">🏢 Jumlah Issue Per Cabang (Top 15)</div>', unsafe_allow_html=True)
-    br_cnt = df.groupby(["BranchCode","BranchName"]).size().reset_index(name="Jumlah")
-    br_cnt["Label"] = br_cnt["BranchCode"].astype(str)
+    br_cnt = df.groupby("BranchCode").size().reset_index(name="Jumlah")
+    br_cnt["BranchCode"] = br_cnt["BranchCode"].astype(str).str.strip()
     br_cnt = br_cnt.sort_values("Jumlah", ascending=False).head(15).sort_values("Jumlah")
-    fig_br = px.bar(br_cnt, x="Jumlah", y="Label", orientation="h",
-                    color_discrete_sequence=[BLUE], text="Jumlah",
-                    hover_data={"BranchName":True})
-    fig_br.update_traces(textposition="outside", textfont_color="#C8D8EE",
-                         marker_line_width=0)
+    fig_br = go.Figure(go.Bar(
+        x=br_cnt["Jumlah"],
+        y=br_cnt["BranchCode"],
+        orientation="h",
+        text=br_cnt["Jumlah"],
+        textposition="outside",
+        textfont=dict(color="#C8D8EE", size=10),
+        marker=dict(color=BLUE, line=dict(width=0)),
+    ))
     fig_br.update_layout(**make_chart_layout(height=320))
-    fig_br.update_yaxes(tickfont=dict(size=9))
+    fig_br.update_yaxes(type="category", tickfont=dict(size=9), categoryorder="array",
+                        categoryarray=br_cnt["BranchCode"].tolist())
     st.plotly_chart(fig_br, use_container_width=True, config={"displayModeBar":False})
 
 with c6:
