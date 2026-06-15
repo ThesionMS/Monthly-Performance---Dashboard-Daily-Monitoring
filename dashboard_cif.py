@@ -52,9 +52,9 @@ html, body, [data-testid="stAppViewContainer"] {
     display: flex; align-items: center; gap: 1rem;
     box-shadow: 0 4px 20px rgba(16,87,200,0.4);
 }
-.dash-header h1 { font-size: 1.6rem; font-weight: 800; color: white; margin: 0; }
+.dash-header h1 { font-size: 2.2rem; font-weight: 800; color: white; margin: 0; }
 .dash-header p  { font-size: 0.78rem; color: #A8D0FF; margin: 0.2rem 0 0 0; }
-.dash-header .icon { font-size: 2rem; }
+.dash-header .icon { font-size: 2.6rem; }
 
 /* Metric cards */
 .kpi-grid { display: flex; gap: 0.7rem; margin-bottom: 1rem; flex-wrap: wrap; }
@@ -329,10 +329,6 @@ total_issue  = len(df)
 total_cif    = df["CIFNumber"].nunique()
 total_rek    = df["AccountNo"].nunique()
 total_branch = df["BranchName"].nunique()
-assign_cnt   = (df["Status"].astype(str).str.lower()=="assign").sum()
-closed_cnt   = (df["Status"].astype(str).str.lower()=="closed").sum()
-progress_cnt = (df["Status"].astype(str).str.lower().str.contains("progress")).sum()
-finding_cnt  = (df["Temuan2"]=="Ya").sum()
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -340,10 +336,6 @@ st.markdown(f"""
   <div class="kpi-card"><div class="kv">{total_cif:,}</div><div class="kl">Total CIF</div><div class="ki">👤</div></div>
   <div class="kpi-card"><div class="kv">{total_rek:,}</div><div class="kl">Total Rekening</div><div class="ki">🏦</div></div>
   <div class="kpi-card"><div class="kv">{total_branch:,}</div><div class="kl">Total Cabang</div><div class="ki">🏢</div></div>
-  <div class="kpi-card"><div class="kv">{assign_cnt:,}</div><div class="kl">Assign</div><div class="ki">📌</div></div>
-  <div class="kpi-card"><div class="kv">{closed_cnt:,}</div><div class="kl">Closed</div><div class="ki">✅</div></div>
-  <div class="kpi-card"><div class="kv">{progress_cnt:,}</div><div class="kl">Progress</div><div class="ki">⏳</div></div>
-  <div class="kpi-card"><div class="kv">{finding_cnt:,}</div><div class="kl">Finding</div><div class="ki">🔍</div></div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -412,10 +404,10 @@ with c4:
     st.plotly_chart(fig_iss, use_container_width=True, config={"displayModeBar":False})
 
 with c5:
-    st.markdown('<div class="sec-hdr">🏢 Jumlah Issue Per Cabang (Top 15)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec-hdr">🏢 Jumlah Issue Per Cabang (Top 10)</div>', unsafe_allow_html=True)
     br_cnt = df.groupby("BranchCode").size().reset_index(name="Jumlah")
     br_cnt["BranchCode"] = br_cnt["BranchCode"].astype(str).str.strip()
-    br_cnt = br_cnt.sort_values("Jumlah", ascending=False).head(15).sort_values("Jumlah")
+    br_cnt = br_cnt.sort_values("Jumlah", ascending=False).head(10).sort_values("Jumlah")
     fig_br = go.Figure(go.Bar(
         x=br_cnt["Jumlah"],
         y=br_cnt["BranchCode"],
@@ -481,34 +473,57 @@ if search:
     mask = df.apply(lambda col: col.astype(str).str.contains(search, case=False, na=False)).any(axis=1)
     df = df[mask]
 
-SHOW = ["TanggalIssue","Kode","Issue2","BranchCode","BranchName","CustomerName",
-        "CIFNumber","AccountNo","Status","TanggalConfirm","TanggalSelesai",
-        "Kategori Konfirmasi","Kategori2","Temuan2","PIC","_src"]
+# Kolom Excel asli + kolom tambahan hasil kalkulasi + file sumber
+SHOW = [
+    # Kolom Excel asli
+    "TanggalIssue", "Kode", "IssueName", "BranchCode", "BranchName",
+    "CustomerName", "CIFNumber", "AccountNo", "Status",
+    "TanggalConfirm", "TanggalRespond", "TanggalSelesai",
+    "Remarks", "IssueCat", "isFinding", "CreatedBy", "PIC",
+    # Kolom tambahan kalkulasi
+    "Tanggal", "Day", "Month", "Year",
+    "Kategori Konfirmasi", "Kategori2", "Temuan2", "Issue2",
+    # File sumber
+    "_src",
+]
 show_cols = [c for c in SHOW if c in df.columns]
 df_tbl = df[show_cols].copy()
+
 for c in DATE_COLS:
     if c in df_tbl.columns:
         df_tbl[c] = df_tbl[c].apply(
             lambda v: v.strftime("%d-%m-%Y") if pd.notna(v) and hasattr(v,"strftime") else "")
 
-st.dataframe(df_tbl, use_container_width=True, height=400, hide_index=True,
+st.dataframe(df_tbl, use_container_width=True, height=420, hide_index=True,
     column_config={
-        "_src":              st.column_config.TextColumn("📄 File",        width="medium"),
-        "TanggalIssue":      st.column_config.TextColumn("Tgl Issue",      width="small"),
-        "Kode":              st.column_config.TextColumn("Kode",           width="small"),
-        "Issue2":            st.column_config.TextColumn("Keterangan",     width="large"),
-        "BranchCode":        st.column_config.TextColumn("Kode Cab.",      width="small"),
-        "BranchName":        st.column_config.TextColumn("Cabang",         width="medium"),
-        "CustomerName":      st.column_config.TextColumn("Nasabah",        width="medium"),
-        "CIFNumber":         st.column_config.TextColumn("CIF",            width="small"),
-        "AccountNo":         st.column_config.TextColumn("No. Rek",        width="medium"),
-        "Status":            st.column_config.TextColumn("Status",         width="small"),
-        "TanggalConfirm":    st.column_config.TextColumn("Tgl Confirm",    width="small"),
-        "TanggalSelesai":    st.column_config.TextColumn("Tgl Selesai",    width="small"),
-        "Kategori Konfirmasi":st.column_config.TextColumn("Konfirmasi",    width="large"),
-        "Kategori2":         st.column_config.TextColumn("Kategori",       width="medium"),
-        "Temuan2":           st.column_config.TextColumn("Temuan",         width="small"),
-        "PIC":               st.column_config.TextColumn("PIC",            width="small"),
+        # Kolom Excel asli
+        "TanggalIssue":        st.column_config.TextColumn("Tgl Issue",           width="small"),
+        "Kode":                st.column_config.TextColumn("Kode",                width="small"),
+        "IssueName":           st.column_config.TextColumn("Issue Name",          width="large"),
+        "BranchCode":          st.column_config.TextColumn("Branch Code",         width="small"),
+        "BranchName":          st.column_config.TextColumn("Branch Name",         width="medium"),
+        "CustomerName":        st.column_config.TextColumn("Customer Name",       width="medium"),
+        "CIFNumber":           st.column_config.TextColumn("CIF Number",          width="small"),
+        "AccountNo":           st.column_config.TextColumn("Account No",          width="medium"),
+        "Status":              st.column_config.TextColumn("Status",              width="small"),
+        "TanggalConfirm":      st.column_config.TextColumn("Tgl Confirm",         width="small"),
+        "TanggalRespond":      st.column_config.TextColumn("Tgl Respond",         width="small"),
+        "TanggalSelesai":      st.column_config.TextColumn("Tgl Selesai",         width="small"),
+        "Remarks":             st.column_config.TextColumn("Remarks",             width="large"),
+        "IssueCat":            st.column_config.TextColumn("Issue Cat",           width="medium"),
+        "isFinding":           st.column_config.TextColumn("isFinding",           width="small"),
+        "CreatedBy":           st.column_config.TextColumn("Created By",          width="small"),
+        "PIC":                 st.column_config.TextColumn("PIC",                 width="small"),
+        # Kolom tambahan
+        "Tanggal":             st.column_config.TextColumn("Tanggal",             width="small"),
+        "Day":                 st.column_config.NumberColumn("Day",               width="small"),
+        "Month":               st.column_config.NumberColumn("Month",             width="small"),
+        "Year":                st.column_config.NumberColumn("Year",              width="small"),
+        "Kategori Konfirmasi": st.column_config.TextColumn("Kategori Konfirmasi", width="large"),
+        "Kategori2":           st.column_config.TextColumn("Kategori2",           width="medium"),
+        "Temuan2":             st.column_config.TextColumn("Temuan2",             width="small"),
+        "Issue2":              st.column_config.TextColumn("Issue2",              width="large"),
+        "_src":                st.column_config.TextColumn("📄 File Sumber",      width="medium"),
     })
 
 # ── Export ─────────────────────────────────────────────────────────────────── 
